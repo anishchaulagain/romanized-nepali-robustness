@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from transliterate import romanize
+from transliterate import iso15919, romanize
 
 ROOT = Path(__file__).resolve().parents[1]
 OPTIONS = ['A', 'B', 'C', 'D']
@@ -111,10 +111,13 @@ def flags(df):
 
 
 def eval_items(df, flagged=frozenset()):
-    """One record per (question, writer) that is fully written and has no flagged box (e.g. a cut-off passage)."""
-    records = []
+    """One record per (question, writer) that is fully written and has no flagged box (e.g. a cut-off passage).
+    Returns (items, repeats): repeats are the hidden-repeat versions of questions whose original is in items."""
+    # A hidden repeat has the same item_id as its original, so each (writer, unit) is read on its own and the
+    # writer's original is used; the repeat stands in only when the original is not fully written.
+    chosen, repeats = {}, {}
     passages = {(r.writer_code, r.unit_key): r for _, r in df[df.field == 'passage'].iterrows()}
-    for (writer, item_id), g in df[df.field != 'passage'].groupby(['writer_code', 'item_id']):
+    for (writer, item_id, unit_key), g in df[df.field != 'passage'].groupby(['writer_code', 'item_id', 'unit_key']):
         rows = {r.field: r for _, r in g.iterrows()}
         if not all(k in rows for k in ['question', *OPTIONS]):
             continue
@@ -134,12 +137,20 @@ def eval_items(df, flagged=frozenset()):
 
         has_std = all(isinstance(rows[k].r_std, str) for k in ['question', *OPTIONS]) and \
             (passage is None or isinstance(passage.r_std, str))
-        records.append({'item_id': item_id, 'source': first.source, 'category': first.category,
-                        'answer': first.answer, 'writer': writer,
-                        'repeat_of': first.repeat_of if isinstance(first.repeat_of, str) else None,
-                        'D': version('devanagari'), 'R_tool': version('devanagari', romanize),
-                        'R_std': version('r_std') if has_std else None, 'R_nat': version('romanized')})
-    return records
+        repeat_of = first.repeat_of if isinstance(first.repeat_of, str) else None
+        record = {'item_id': item_id, 'source': first.source, 'category': first.category,
+                  'answer': first.answer, 'writer': writer, 'repeat_of': repeat_of,
+                  'D': version('devanagari'), 'R_iso': version('devanagari', iso15919),
+                  'R_tool': version('devanagari', romanize),
+                  'R_std': version('r_std') if has_std else None, 'R_nat': version('romanized')}
+        if repeat_of:
+            repeats[(writer, item_id)] = record
+        if (writer, item_id) not in chosen or (chosen[(writer, item_id)]['repeat_of'] and not repeat_of):
+            chosen[(writer, item_id)] = record
+    items = list(chosen.values())
+    # a repeat counts only when the writer's original of the same question is also complete
+    reps = [r for k, r in repeats.items() if k in chosen and not chosen[k]['repeat_of']]
+    return items, reps
 
 
 def main():
@@ -162,7 +173,7 @@ def main():
                if f.field != '(whole item)' and any(u in f.why for u in unusable)} if len(fl) else set()
 
     # Coverage
-    items = eval_items(df, flagged)
+    items, repeat_items = eval_items(df, flagged)
     cov = df.groupby('writer_code').agg(boxes=('romanized', 'size'), units=('unit_key', 'nunique'))
     cov['complete_questions'] = pd.Series({w: sum(r['writer'] == w for r in items) for w in cov.index})
     cov['active_min'] = df.drop_duplicates(['writer_code', 'unit_key']).groupby('writer_code').unit_active_ms.sum() / 60000
@@ -217,6 +228,11 @@ def main():
     with open(out / 'eval_items.jsonl', 'w', encoding='utf-8') as f:
         for r in items:
             f.write(json.dumps(r, ensure_ascii=False) + '\n')
+    with open(out / 'eval_repeats.jsonl', 'w', encoding='utf-8') as f:
+        for r in repeat_items:
+            f.write(json.dumps(r, ensure_ascii=False) + '\n')
+    print(f'Hidden-repeat versions with a complete original: {len(repeat_items)} (written to '
+          f'{out / "eval_repeats.jsonl"})')
     by = pd.DataFrame([{'source': r['source'], 'has_R_std': r['R_std'] is not None} for r in items])
     print(f'Evaluation-ready questions: {len(items)} (written to {out / "eval_items.jsonl"})')
     if len(by):

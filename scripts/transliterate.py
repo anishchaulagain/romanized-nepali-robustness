@@ -140,12 +140,80 @@ CHECKS = {
     'प्यालेस्टाइनको माग होइन': 'pyalestainko mag hoina',
 }
 
+# R-iso: strict ISO 15919, a pure change of script. Lossless (every Devanagari letter has its own Latin form,
+# with diacritics), every inherent vowel written, no normalization, and the words and word boundaries of D kept.
+ISO_CONSONANTS = {
+    'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'ङ': 'ṅ', 'च': 'c', 'छ': 'ch', 'ज': 'j', 'झ': 'jh', 'ञ': 'ñ',
+    'ट': 'ṭ', 'ठ': 'ṭh', 'ड': 'ḍ', 'ढ': 'ḍh', 'ण': 'ṇ', 'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n',
+    'प': 'p', 'फ': 'ph', 'ब': 'b', 'भ': 'bh', 'म': 'm', 'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'v', 'श': 'ś',
+    'ष': 'ṣ', 'स': 's', 'ह': 'h', 'ळ': 'ḷ', 'ऩ': 'ṉ', 'ऱ': 'ṟ', 'ऴ': 'ḻ',
+}
+ISO_NUKTA = {'क': 'q', 'ख': 'k͟h', 'ग': 'ġ', 'ज': 'z', 'ड': 'ṛ', 'ढ': 'ṛh', 'फ': 'f', 'य': 'ẏ'}
+ISO_VOWELS = {'अ': 'a', 'आ': 'ā', 'इ': 'i', 'ई': 'ī', 'उ': 'u', 'ऊ': 'ū', 'ऋ': 'r̥', 'ॠ': 'r̥̄', 'ऌ': 'l̥',
+              'ए': 'ē', 'ऐ': 'ai', 'ओ': 'ō', 'औ': 'au', 'ऑ': 'ô', 'ऍ': 'ê', 'ॐ': 'ōṁ'}
+ISO_MATRAS = {'ा': 'ā', 'ि': 'i', 'ी': 'ī', 'ु': 'u', 'ू': 'ū', 'ृ': 'r̥', 'ॄ': 'r̥̄', 'े': 'ē', 'ै': 'ai',
+              'ो': 'ō', 'ौ': 'au', 'ॉ': 'ô', 'ॅ': 'ê'}
+ISO_OTHER = {ANUSVARA: 'ṁ', CANDRABINDU: 'm̐', VISARGA: 'ḥ', 'ऽ': '’', '।': '.', '॥': '.',
+             **{chr(0x0966 + d): str(d) for d in range(10)}}
+
+
+def iso15919(text: str) -> str:
+    """Strict ISO 15919 transliteration of Devanagari (no schwa deletion, no ASCII reduction)."""
+    if not isinstance(text, str):
+        return text
+    out, i, pending = [], 0, False  # pending: a consonant whose inherent vowel is not yet written
+    while i < len(text):
+        ch = text[i]
+        if ch in ISO_CONSONANTS:
+            if pending:
+                out.append('a')
+            nukta = i + 1 < len(text) and text[i + 1] == NUKTA
+            out.append(ISO_NUKTA.get(ch, ISO_CONSONANTS[ch]) if nukta else ISO_CONSONANTS[ch])
+            i += 2 if nukta else 1
+            pending = True
+            continue
+        if ch in ISO_MATRAS and pending:
+            out.append(ISO_MATRAS[ch])
+            pending = False
+        elif ch == HALANT and pending:
+            pending = False
+        else:
+            if pending:
+                out.append('a')
+                pending = False
+            if ch in ISO_VOWELS:
+                # ISO 15919 separates a vowel letter that would otherwise merge with the previous one (a + i = ai)
+                if out and out[-1].endswith('a') and ISO_VOWELS[ch] in ('i', 'u'):
+                    out.append(':')
+                out.append(ISO_VOWELS[ch])
+            else:
+                out.append(ISO_OTHER.get(ch, ch))
+        i += 1
+    if pending:
+        out.append('a')
+    return ''.join(out)
+
+
+ISO_CHECKS = {
+    'नेपालको राजधानी कुन हो?': 'nēpālakō rājadhānī kuna hō?',
+    'काठमाडौं': 'kāṭhamāḍauṁ',
+    'गर्छ': 'garcha',
+    'ज्ञान': 'jñāna',
+    'क्षेत्र': 'kṣētra',
+    'दुःख': 'duḥkha',
+    'पाँच': 'pām̐ca',
+    'सन् २०१५।': 'san 2015.',
+    'कइ': 'ka:i',
+}
+
 if __name__ == '__main__':
     if '--check' in sys.argv:
         bad = {d: (romanize(d), want) for d, want in CHECKS.items() if romanize(d) != want}
+        bad.update({d: (iso15919(d), want) for d, want in ISO_CHECKS.items() if iso15919(d) != want})
         for d, (got, want) in bad.items():
             print(f'{d}: got {got!r}, want {want!r}')
-        print('all checks pass' if not bad else f'{len(bad)} of {len(CHECKS)} checks failed')
+        n = len(CHECKS) + len(ISO_CHECKS)
+        print('all checks pass' if not bad else f'{len(bad)} of {n} checks failed')
         sys.exit(1 if bad else 0)
     for line in sys.stdin:
         print(romanize(line.rstrip('\n')))

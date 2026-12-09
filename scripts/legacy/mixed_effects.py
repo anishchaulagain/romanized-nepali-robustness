@@ -12,6 +12,7 @@ B. In human typing (R-nat), is the variation about the writer (some people's typ
 Usage: python scripts/mixed_effects.py
 """
 import math
+import os
 from itertools import combinations
 
 import numpy as np
@@ -25,7 +26,7 @@ CONDS = ['D', 'R_tool', 'R_std', 'R_nat']
 
 
 def frame():
-    rows, _ = load({'W1', 'W2'}, {'gemini-3.5-flash'})
+    rows, _ = load({'W1', 'W2'}, set(os.environ.get('EXCLUDE_MODELS', 'gemini-3.5-flash').split()))
     df = pd.DataFrame([{'model': r['model'], 'item': r['item_id'], 'condition': r['condition'],
                         'writer': r.get('writer') or '-', 'correct': int(bool(r['correct']))} for r in rows])
     return df[df.condition.isin(CONDS)]

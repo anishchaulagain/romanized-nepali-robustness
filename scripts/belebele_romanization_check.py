@@ -12,7 +12,6 @@ Two references make the numbers interpretable:
 Usage: python scripts/belebele_romanization_check.py
 """
 import json
-import random
 import re
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -66,7 +65,6 @@ def mean(xs):
 
 
 def main():
-    rng = random.Random(0)
     print('Share of words that are the same word in the native-script and romanized versions (spelling ignored)\n')
     print(f"{'language':<10}{'pairs':>7}{'passages':>10}{'questions':>11}{'answers':>9}{'unrelated text':>16}{'len ratio':>11}")
     for lang, (script, name) in LANGS.items():

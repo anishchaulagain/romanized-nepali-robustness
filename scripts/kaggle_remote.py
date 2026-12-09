@@ -24,16 +24,29 @@ UA = 'Mozilla/5.0 (research evaluation script)'
 
 
 def base_url():
-    for path in (ROOT / '.env', ROOT / 'apps/romanized-data-collection/backend/.env'):
+    for path in (ROOT / 'apps/romanized-data-collection/.env', ROOT / '.env',
+                 ROOT / 'apps/romanized-data-collection/backend/.env'):
         if path.exists():
             for line in path.read_text(encoding='utf-8').splitlines():
-                if line.startswith('KAGGLE_COMPATIBLE_URL='):
+                if line.startswith(('KAGGLE_COMPATIBLE_URL=', 'KAGGLE_GPU=')):
                     return line.split('=', 1)[1].strip().strip('"\'').rstrip('/')
     raise SystemExit('KAGGLE_COMPATIBLE_URL is not set in .env')
 
 
+def url(path, scheme_ws=False):
+    """Full URL for a Jupyter API path. Two URL forms are accepted: '.../k/<id>/<token>/proxy' (path appended) and
+    'https://host?token=<token>' (path appended to the host, token kept as a query parameter)."""
+    base = base_url()
+    if '?token=' in base:
+        host, token = base.split('?token=', 1)
+        full = host.rstrip('/') + path + ('&' if '?' in path else '?') + 'token=' + token
+    else:
+        full = base + path
+    return full.replace('https://', 'wss://', 1) if scheme_ws else full
+
+
 def http(method, path, body=None):
-    req = urllib.request.Request(base_url() + path, method=method, headers={'User-Agent': UA, 'Content-Type': 'application/json'},
+    req = urllib.request.Request(url(path), method=method, headers={'User-Agent': UA, 'Content-Type': 'application/json'},
                                  data=json.dumps(body).encode() if body is not None else None)
     with urllib.request.urlopen(req, timeout=300) as r:
         return json.loads(r.read() or b'null')
@@ -48,7 +61,7 @@ def kernel_id():
 
 def run(code, timeout=6 * 3600, quiet=False):
     """Execute code on the notebook's kernel and stream its output. Returns True if it finished without error."""
-    ws_url = base_url().replace('https://', 'wss://') + f'/api/kernels/{kernel_id()}/channels'
+    ws_url = url(f'/api/kernels/{kernel_id()}/channels', scheme_ws=True)
     ws = websocket.create_connection(ws_url, header=[f'User-Agent: {UA}'], timeout=60)
     msg_id = uuid.uuid4().hex
     ws.send(json.dumps({

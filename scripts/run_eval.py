@@ -66,16 +66,20 @@ def load_env():
     return env
 
 
-def prompts(items_path):
-    """Unique prompts: one per (item, condition) for D / R-tool / R-std and one per (item, writer) for R-nat."""
+def prompts(items_path, repeats_path=None):
+    """Unique prompts: one per (item, condition) for D / R-iso / R-tool / R-std, one per (item, writer) for R-nat,
+    and one per (item, writer) for R-rep, a writer's hidden repeat of a question (from repeats_path)."""
     seen, out = set(), []
-    for line in open(items_path, encoding='utf-8'):
-        r = json.loads(line)
-        for cond in ('D', 'R_tool', 'R_std', 'R_nat'):
-            v = r.get(cond)
+    records = [(json.loads(line), ('D', 'R_iso', 'R_tool', 'R_std', 'R_nat'))
+               for line in open(items_path, encoding='utf-8')]
+    if repeats_path and Path(repeats_path).exists():
+        records += [(json.loads(line), ('R_rep',)) for line in open(repeats_path, encoding='utf-8')]
+    for r, conds in records:
+        for cond in conds:
+            v = r.get('R_nat' if cond == 'R_rep' else cond)
             if not v:
                 continue
-            writer = r['writer'] if cond == 'R_nat' else ''
+            writer = r['writer'] if cond in ('R_nat', 'R_rep') else ''
             key = f"{r['item_id']}|{cond}|{writer}"
             if key in seen:
                 continue
@@ -217,6 +221,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--models', nargs='*', default=[])
     ap.add_argument('--items', default=str(ROOT / 'data' / 'collected' / 'eval_items.jsonl'))
+    ap.add_argument('--repeats', default=str(ROOT / 'data' / 'collected' / 'eval_repeats.jsonl'))
+    ap.add_argument('--conditions', nargs='*', default=[], help='only these conditions (e.g. R_iso R_rep)')
     ap.add_argument('--limit', type=int, default=0, help='only the first N prompts (for a quick check)')
     ap.add_argument('--summary', action='store_true')
     ap.add_argument('--export-prompts', help='write the prompts as JSONL (for scripts/kaggle_logprob_eval.py) and stop')
@@ -225,12 +231,14 @@ def main():
         return summary()
     if args.export_prompts:
         with open(args.export_prompts, 'w', encoding='utf-8') as f:
-            for p in prompts(args.items):
+            for p in prompts(args.items, args.repeats):
                 f.write(json.dumps(p, ensure_ascii=False) + '\n')
         return print(f'wrote {args.export_prompts}')
     RESULTS.mkdir(exist_ok=True)
     env = load_env()
-    todo = prompts(args.items)
+    todo = prompts(args.items, args.repeats)
+    if args.conditions:
+        todo = [p for p in todo if p['condition'] in args.conditions]
     if args.limit:
         todo = todo[:args.limit]
     for name in args.models:
