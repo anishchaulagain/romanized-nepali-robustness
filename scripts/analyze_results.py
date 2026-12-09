@@ -40,9 +40,9 @@ def mcnemar_exact(b, c):
     return min(1.0, 2 * tail)
 
 
-def load(exclude_writers=(), exclude_models=()):
+def load(exclude_writers=(), exclude_models=(), folder='results'):
     rows = []
-    for p in sorted((ROOT / 'results').glob('*.jsonl')):
+    for p in sorted((ROOT / folder).glob('*.jsonl')):
         newest = {}  # a prompt asked again after its text changed has a newer answer: use that one
         for l in open(p, encoding='utf-8'):
             r = json.loads(l)
@@ -234,7 +234,10 @@ def main():
     no_answer_section(rows)
     contrast_section(table)
     consistency_section(table)
-    calibration_section(rows)
+    # calibration needs answer probabilities: the open models' probability-scored answers are kept apart,
+    # because their main answers (like every other model's) come from generation
+    calibration_section(load(set(args.exclude_writers), set(args.exclude_models), 'results_logprob')[0]
+                        if (ROOT / 'results_logprob').exists() else rows)
     source_section(table)
     writer_section(rows)
     tokenizer_section(args.tokenizers)

@@ -1,0 +1,14 @@
+# Analysis and evaluation (Python 3.10+)
+numpy>=1.26
+pandas>=2.1
+scipy>=1.11
+statsmodels>=0.14
+matplotlib>=3.7
+unidecode>=1.2          # Belebele audit (generic transliteration)
+websocket-client>=1.8   # scripts/kaggle_remote.py
+
+# Open-weight models on Kaggle (installed there, not needed locally)
+# torch, transformers>=4.44, accelerate
+
+# Optional: tokenizer cost (scripts/analyze_results.py --tokenizers ...)
+# tokenizers, tiktoken

@@ -42,5 +42,17 @@ desktop.ini
 # Public Belebele files for the multi-language check; re-downloadable (scripts/belebele_romanization_check.py)
 data/raw/belebele_romanized/
 
-# Model answers: written continuously by running evaluation jobs (scripts/run_eval.py), kept locally
-results/
+# Model answers are published (results/, results_logprob/); run logs, the paused Gemini 3.5 Flash run and
+# superseded pilot answers are not
+results/archive/
+results/gemini-3.5-flash.jsonl
+
+# Generated prompt files (python scripts/run_eval.py --export-prompts ...)
+data/collected/prompts*.jsonl
+
+# Spreadsheets of the first, spreadsheet-based annotation plan (scripts/prepare_annotation.py --sheets)
+data/annotation/
+
+# The full export with writer login names stays private; data/collected/akshar_responses.csv is the
+# anonymized copy
+romanized-responses-*.csv
